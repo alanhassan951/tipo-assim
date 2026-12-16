@@ -1,0 +1,53 @@
+<!DOCTYPE html><html lang="pt-BR"><meta charset="utf-8"><meta name="robots" content="noindex"><title>Teste temporário</title><pre id="o">iniciando</pre>
+<script src="filmes.js"></script><script type="module">
+const p=new URLSearchParams(location.search),M=p.get('m')||'Xenova/multilingual-e5-small',DT=p.get('d')||'q8',ver=p.get('v'),o=document.getElementById('o');
+// [busca, esperados, inaceitáveis] — as 8 primeiras para ajustar, as demais só para conferir
+const T=[
+['algo leve para ver com a família','Toy|Nemo|Shrek|Ratatouille|Futuro|Esqueceram|Compadecida|Totoro|Divertida|Harry Potter|E.T.|Up:|WALL|Viva:|Mãe É uma','Corra|Silencioso|Hered|Exorc|Parasita|Seven|Ilumin|Psicose|Alien|Oldboy|Zumbi'],
+['máquinas que desenvolvem sentimentos','WALL|Ela|Ex Machina|Blade|2001','Sexto|Silêncio|Totoro|Relatos'],
+['quero chorar hoje','Central|Paixão|Vagalumes|Vida é Bela|Titanic|Viva:|Up:|Forrest|E.T.|Paradiso|Felicidade|Brilho|Schindler|2 Filhos|Interestelar|Ainda Estou','Corra|Oldboy|Curtindo|Silencioso|Se Beber|Duro|Seven'],
+['gente comum contra os poderosos','Bacurau|Aquarius|Sete Samurais|Que Horas|Parasita|Cabra|Estrelas Al|Star Wars|Relatos|Compadecida','Orgulho|Pulp|Esqueceram|Chefão'],
+['superar o fim de um namoro','Brilho|Ela','Corra|Relatos|Rede Social|Felicidade'],
+['filme de susto para não dormir','Hered|Exorc|Ilumin|Psicose|Silencioso|Alien|Corra|Zumbi|Sexto','Toy|Nemo|Shrek|Curtindo|Totoro|Esqueceram'],
+['amizade improvável entre pessoas muito diferentes','Intoc|Central|Shrek|Up:|Nemo|E.T.|Toy|Homem que|Totoro|Paradiso','Hered|Seven|Psicose|Alien'],
+['golpe com reviravolta','Homem que Cop|Parasita|Origem|Sentidos|Facas|Lobo|Grande Hotel|Clube','Totoro|Nemo|Paixão|Viva'],
+['rir muito com os amigos','Se Beber|Curtindo|Mãe É uma|Compadecida|Shrek|10 Coisas|Lisbela|Esqueceram|Primeira Vez|Grande Hotel','Hered|Exorc|Seven|Oldboy|Schindler|Vagalumes|Silencioso'],
+['perdido no espaço','Interestelar|2001|Alien|WALL|Star Wars|Chegada|E.T.','Paixão|Mãe É uma|Chefão|Aquarius'],
+['comida e cozinha','Estômago|Ratatouille','Seven|1917|Alien|Duro'],
+['mulheres fortes que enfrentam o preconceito','Estrelas Al|Que Horas|Aquarius|Mad Max|Ainda Estou|Orgulho|Diabo','Curtindo|Duro|Seven|Toy'],
+['relação difícil entre pai e filho','Bicho|Nemo|Palhaço|Felicidade|Rei Le|Vida é Bela|Menino e o Mundo|Interestelar|Zumbi|2 Filhos|Chefão|Central','10 Coisas|Duro|Se Beber|Seven'],
+['ambição e dinheiro que destroem a pessoa','Lobo|Rede Social|Companheiros|Chefão|Whiplash|Parasita|Diabo','Totoro|E.T.|Toy|Nemo'],
+['romance fofo para ver a dois','Amélie|Questão|Antes do|Primeira Vez|10 Coisas|Harry e|La La|Lisbela|Your|Orgulho|Paixão|Hoje Eu','Corra|Hered|Seven|Oldboy|Silencioso|Psicose'],
+['soldados tentando sobreviver','1917|Ryan|Vagalumes|Schindler|Gladiador','Toy|Amélie|Shrek|Curtindo|Diabo'],
+['descobrir quem é o assassino','Facas|Seven|Silêncio|Segredo dos|Janela|Psicose','Totoro|Nemo|Amélie|La La'],
+['professor que muda a vida dos alunos','Poetas|Whiplash|Gênio','Alien|Seven|Shrek|Duro'],
+];
+// frases genéricas para medir quais filmes "aparecem em tudo"
+const FUNDO=['uma história de amor','comédia para dar risada','terror assustador','aventura cheia de ação','drama familiar','viagem no tempo','crime e polícia','guerra e soldados','animação para crianças','um filme triste','suspense psicológico','ficção científica no futuro','música e dança','história real inspiradora','vingança','amizade na escola','luta pela sobrevivência','mistério a resolver','política e poder','solidão na cidade grande','super-heróis salvando o mundo','magia e criaturas fantásticas','esporte e superação','vida no campo','casamento em crise','fim de semana tranquilo','algo bonito e poético','filme antigo clássico','humor ácido','viagem de carro pela estrada','dinheiro e trabalho','crescer e virar adulto','robôs e tecnologia','animais','fé e religião','doença e despedida','natal','filme curto e divertido','um vilão marcante','final surpreendente'];
+const tx={
+ atual:f=>[`${f.titulo}. ${f.generos.join(', ')}. ${f.pais}. ${f.sinopse}`],
+ semTitulo:f=>[`${f.generos.join(', ')}. ${f.sinopse}`],
+ soSinopse:f=>[f.sinopse],
+ partes:f=>{const s=f.sinopse.split(/(?<=[.!?])\s+/);return [s[0],`${f.generos.join(', ')}. ${s.slice(1).join(' ')}`]},
+};
+try{
+const L=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2');
+const t0=performance.now();let emb;const prog={progress_callback:x=>{if(x.status==='progress'&&x.total>1e7)o.textContent=`baixando ${Math.round(x.loaded/1e6)}/${Math.round(x.total/1e6)}`}};
+const gem=/gemma/.test(M),e5=/e5/.test(M);
+if(gem){const tk=await L.AutoTokenizer.from_pretrained(M),md=await L.AutoModel.from_pretrained(M,{dtype:DT,device:'wasm',...prog});emb=async(t,q)=>{const r=await md(await tk([(q?'task: search result | query: ':'title: none | text: ')+t],{padding:true}));return Float32Array.from(r.sentence_embedding.data)}}
+else{const ex=await L.pipeline('feature-extraction',M,{dtype:DT,device:'wasm',...prog});emb=async(t,q)=>Float32Array.from((await ex((e5?(q?'query: ':'passage: '):'')+t,{pooling:p.get('pool')||'mean',normalize:true})).data)}
+const dot=(a,b)=>{let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s};
+const Q=[];for(const t of T)Q.push(await emb(t[0],1));const B=[];for(const t of FUNDO)B.push(await emb(t,1));
+const t1=performance.now();const out=[],det={};
+for(const [n,f] of Object.entries(tx)){const V=[];let k=0;for(const x of FILMES){const a=[];for(const t of f(x))a.push(await emb(t,0));V.push(a);if(++k%20===0){o.textContent=`${n} ${k}`;await new Promise(r=>setTimeout(r))}}
+ for(const j of V[0].length>1?['media','max']:['']){const sim=(q,a)=>{const s=a.map(v=>dot(q,v));return j==='max'?Math.max(...s):s.reduce((x,y)=>x+y)/s.length};
+ const est=V.map(a=>{const s=B.map(b=>sim(b,a)),m=s.reduce((x,y)=>x+y)/s.length;return[m,Math.sqrt(s.reduce((x,y)=>x+(y-m)**2,0)/s.length)]});
+ for(const c of ['cru','menosMedia','z']){const key=[n,j,c].filter(Boolean).join('-'),r=T.map((t,i)=>{const top=FILMES.map((x,h)=>{let s=sim(Q[i],V[h]);if(c!=='cru')s-=est[h][0];if(c==='z')s/=est[h][1];return[s,x.titulo]}).sort((a,b)=>b[0]-a[0]).slice(0,5).map(x=>x[1]);
+  const has=(s,x)=>s.split('|').some(y=>x.startsWith(y)||(y.length>3&&x.includes(y)));const R=FILMES.filter(x=>has(t[1],x.titulo)).length;
+  return{ok:top.filter(x=>has(t[1],x)).length/Math.min(5,R),bad:top.filter(x=>has(t[2],x)).length,top}});
+  const av=a=>(a.reduce((s,x)=>s+x.ok,0)/a.length).toFixed(2),bd=a=>a.reduce((s,x)=>s+x.bad,0);
+  out.push(`${key}: ajuste ${av(r.slice(0,8))} ruins ${bd(r.slice(0,8))} | conferencia ${av(r.slice(8))} ruins ${bd(r.slice(8))}`);det[key]=r}}}
+const t2=performance.now();
+o.textContent=`FIM ${M} ${DT} carga ${((t1-t0)/1e3).toFixed(0)}s textos ${((t2-t1)/1e3).toFixed(0)}s\n`+out.join('\n')+(ver&&det[ver]?'\n\n'+ver+'\n'+det[ver].map((r,i)=>`${T[i][0]} [${r.ok.toFixed(1)}/${r.bad}]: ${r.top.join('; ')}`).join('\n'):'');
+}catch(e){o.textContent='FIM ERRO '+e.message}
+</script></html>
