@@ -22,7 +22,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - run: |
-          if [ "$TOTAL" = "1" ]; then python avaliar.py; elif [ "$TOTAL" = "0" ]; then python gerar_catalogo.py --so-meus
+          if [ "$TOTAL" = "1" ]; then python avaliar.py; git checkout -- . ; exit 0; elif [ "$TOTAL" = "0" ]; then python gerar_catalogo.py --so-meus
           else python gerar_catalogo.py --total "$TOTAL"; fi
       - name: Gravar no repositório
         run: |
@@ -31,6 +31,7 @@ jobs:
           git add filmes.js vetores.js
           git diff --cached --quiet || { git commit -m "Atualiza o catálogo"; git pull --rebase; git push; }
       - name: Publicar o site
+        if: false
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/${{ github.repository }}/pages/builds"

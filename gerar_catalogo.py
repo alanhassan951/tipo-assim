@@ -141,10 +141,14 @@ def ler_artigos(filmes):
 
 def separar(texto):
     """Devolve (introdução, enredo)."""
-    partes = re.split(r"^==\s*([^=].*?)\s*==\s*$", texto, flags=re.M)
+    partes = re.split(r"^={2,3}\s*([^=].*?)\s*={2,3}\s*$", texto, flags=re.M)
     enredo = ""
+    dentro = False
     for nome, corpo in zip(partes[1::2], partes[2::2]):
-        if re.match(r"(enredo|sinopse|trama|argumento|resumo|premissa|hist[óo]ria$)", nome.lower()):
+        dentro = dentro or bool(re.match(r"(enredo|sinopse|trama|argumento|resumo|premissa|hist[óo]ria$)", nome.lower()))
+        if dentro:
+            if not corpo.strip():
+                continue  # o texto está na subseção seguinte
             enredo = corpo
             break
     enredo = re.sub(r"^=+.*?=+\s*$", "", enredo, flags=re.M)
@@ -152,12 +156,31 @@ def separar(texto):
     return junta(partes[0]), junta(enredo)
 
 
+ABREV = r"\b(Sr|Sra|Srta|Dr|Dra|Prof|Profa|St|Sta|Sto|Jr|Mr|Mrs|Ms|Cap|Cel|Gen|Sgt|Ten|Av|[A-Z])\."
+
+
+def frases(texto):
+    protegido = re.sub(ABREV, "\\1\u2024", texto, flags=re.I)  # não termina frase em "Sr."
+    return [f.replace("\u2024", ".") for f in re.split(r"(?<=[.!?…])\s+(?=[A-ZÀ-Ý\"“])", protegido)]
+
+
+def historia(intro):
+    """Sem seção de enredo: aproveita da introdução só o que conta a história."""
+    todas = frases(intro)
+    for i, f in enumerate(todas):
+        if i and re.search(r"\b(conta|narra|segue|acompanha|retrata|mostra|gira em torno|a história|o enredo|a trama)\b", f, re.I):
+            uteis = [g for g in todas[i:i + 3] if not re.search(
+                r"dirigid|produzid|estrelad|lançad|elenco|bilheteria|Oscar|prêmio|crítica|estre(ou|ia)|milhões|filmagens", g, re.I)]
+            return " ".join(uteis)
+    return ""
+
+
 def trecho(texto, alvo=300, maximo=420):
     """Primeiras frases inteiras, sem os nomes dos atores entre parênteses."""
     texto = re.sub(r"\s*\([^()]*\)", "", texto)
     texto = re.sub(r"\s*\[[^\[\]]*\]\??", "", texto)  # marcas como [carece de fontes]?
     saida = ""
-    for frase in re.split(r"(?<=[.!?…])\s+(?=[A-ZÀ-Ý\"“])", texto):
+    for frase in frases(texto):
         if saida and len(saida) + len(frase) > maximo:
             break
         saida = (saida + " " + frase).strip()
@@ -179,8 +202,6 @@ def titulo_brasileiro(x, art):
         t = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", t)
         t = re.split(r"<br|\n", t)[0]
         t = re.sub(r"<[^>]+>|'{2,}", "", t).strip(" |;")
-        t = re.sub(r"\s+ou$", "", re.sub(r"(?<=\w\s)ou \(.*$", "ou", t))
-        t = re.sub(r"^(\S+ .+?) ou [A-Z0-9À-Ý].*$", r"\1", t)  # dois títulos: fica o primeiro
         if t:
             return t
     m = re.search(r"\((?:[^()]*;\s*)?(?:bra|pt-br|bra/prt|prt/bra)\s*:\s*([^;()]+)", art["texto"][:400], re.I)
@@ -196,12 +217,15 @@ def simples(s):
 
 
 def montar(filmes, artigos):
+    arquivo = PASTA / "climas.json"
+    climas = json.loads(arquivo.read_text(encoding="utf8")) if arquivo.exists() else {}
     prontos, fora = [], 0
     for q, x in filmes:
         art, brutos = artigos[q], x.get("gen", "")
         intro, enredo = separar(art["texto"])
-        base = enredo if len(enredo) >= 120 else intro
-        if not x.get("ano") or not x.get("dir") or len(base) < 120 or re.search(r"pornogr", brutos, re.I):
+        base = enredo if len(enredo) >= 120 else historia(intro)
+        nosso = climas.get(x.get("imdb"), {})
+        if not x.get("ano") or not x.get("dir") or (len(base) < 100 and "sinopse" not in nosso) or re.search(r"pornogr", brutos, re.I):
             fora += 1
             continue
         generos = [nome for nome, padrao in GENEROS if re.search(padrao, brutos, re.I)][:4]
@@ -210,6 +234,10 @@ def montar(filmes, artigos):
              "generos": generos, "pais": ", ".join(paises), "sinopse": trecho(base), "wiki": art["artigo"]}
         if re.fullmatch(r"tt\d+", x.get("imdb", "")):
             f["imdb"] = x["imdb"]
+        if nosso:
+            f["clima"] = nosso["clima"]
+            if "sinopse" in nosso:
+                f.update(sinopse=nosso["sinopse"], propria=True)
         nomes = {simples(t) for t in (f["titulo"], x.get("tbr", ""), x.get("tpt", ""), art["artigo"]) if t}
         prontos.append((f, nomes))
     print(f"  {fora} filmes ficaram de fora por falta de ano, direção ou enredo")
@@ -229,6 +257,7 @@ def montar(filmes, artigos):
             f = prontos[i][0]
             f.update({k: v for k, v in meu.items() if k != "wiki"})
             f["propria"] = True
+            f.pop("clima", None)  # a sua sinopse já fala do clima
         else:
             soltos.append(meu["titulo"])
             prontos.append(({**meu, "propria": True}, set()))
