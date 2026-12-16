@@ -99,7 +99,7 @@ def detalhar(ids):
               OPTIONAL {{ ?f wdt:P57 ?di. ?di rdfs:label ?dm FILTER(LANG(?dm) = "mul") }}
               OPTIONAL {{ ?f wdt:P57 ?di. ?di rdfs:label ?de FILTER(LANG(?de) = "en") }}
               BIND(COALESCE(?de, ?dm) AS ?dl)
-              OPTIONAL {{ ?f wdt:P136/rdfs:label ?gl FILTER(LANG(?gl) = "en") }}
+              OPTIONAL {{ ?f (wdt:P136|wdt:P31)/rdfs:label ?gl FILTER(LANG(?gl) = "en") }}
               OPTIONAL {{ ?f wdt:P495/rdfs:label ?cl FILTER(LANG(?cl) = "pt") }}
             }} GROUP BY ?f ?a"""):
             achados[x["f"].rsplit("/", 1)[1]] = x
@@ -155,6 +155,7 @@ def separar(texto):
 def trecho(texto, alvo=300, maximo=420):
     """Primeiras frases inteiras, sem os nomes dos atores entre parênteses."""
     texto = re.sub(r"\s*\([^()]*\)", "", texto)
+    texto = re.sub(r"\s*\[[^\[\]]*\]\??", "", texto)  # marcas como [carece de fontes]?
     saida = ""
     for frase in re.split(r"(?<=[.!?…])\s+(?=[A-ZÀ-Ý\"“])", texto):
         if saida and len(saida) + len(frase) > maximo:
@@ -163,6 +164,12 @@ def trecho(texto, alvo=300, maximo=420):
         if len(saida) >= alvo:
             break
     return saida if len(saida) <= maximo else saida[:maximo].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+
+
+def titulo_unico(t):
+    """Quando há dois títulos ("X Y ou Z"), fica com o primeiro."""
+    t = re.sub(r"\s+ou(\s*\(.*)?$", "", t)
+    return re.sub(r"^(\S+ .+?)\s+ou\s+[\"“]?[A-Z0-9À-Ý].*$", r"\1", t).strip(' "“”')
 
 
 def titulo_brasileiro(x, art):
@@ -187,7 +194,7 @@ def simples(s):
 
 
 def montar(filmes, artigos):
-    prontos, textos, fora = [], [], 0
+    prontos, fora = [], 0
     for q, x in filmes:
         art, brutos = artigos[q], x.get("gen", "")
         intro, enredo = separar(art["texto"])
@@ -197,13 +204,12 @@ def montar(filmes, artigos):
             continue
         generos = [nome for nome, padrao in GENEROS if re.search(padrao, brutos, re.I)][:4]
         paises = sorted(x["pais"].split("|") if x.get("pais") else [], key=lambda p: p != "Brasil")[:3]
-        f = {"titulo": titulo_brasileiro(x, art), "ano": int(x["ano"]), "direcao": ", ".join(x["dir"].split("|")[:3]),
+        f = {"titulo": titulo_unico(titulo_brasileiro(x, art)), "ano": int(x["ano"]), "direcao": ", ".join(x["dir"].split("|")[:3]),
              "generos": generos, "pais": ", ".join(paises), "sinopse": trecho(base), "wiki": art["artigo"]}
         if re.fullmatch(r"tt\d+", x.get("imdb", "")):
             f["imdb"] = x["imdb"]
         nomes = {simples(t) for t in (f["titulo"], x.get("tbr", ""), x.get("tpt", ""), art["artigo"]) if t}
         prontos.append((f, nomes))
-        textos.append(f"{intro[:400]} {enredo[:2500]}")
     print(f"  {fora} filmes ficaram de fora por falta de ano, direção ou enredo")
 
     # As sinopses escritas à mão têm prioridade sobre as da Wikipédia
@@ -221,18 +227,16 @@ def montar(filmes, artigos):
             f = prontos[i][0]
             f.update({k: v for k, v in meu.items() if k != "wiki"})
             f["propria"] = True
-            textos[i] = meu["sinopse"]
         else:
             soltos.append(meu["titulo"])
             prontos.append(({**meu, "propria": True}, set()))
-            textos.append(meu["sinopse"])
             usados.add(len(prontos) - 1)
     if soltos and filmes:
         nomes = ", ".join(soltos[:20]) + (" e outros" if len(soltos) > 20 else "")
         print(f"  {len(soltos)} dos seus filmes entraram sem links (confira se algum repetiu): {nomes}")
     lista = [f for f, _ in prontos]
     # O título fica fora do texto: com ele, "poderosos" puxava O Poderoso Chefão
-    return lista, [f"title: none | text: {', '.join(f['generos'])}. {t}" for f, t in zip(lista, textos)]
+    return lista, [f"title: none | text: {', '.join(f['generos'])}. {f['sinopse']}" for f in lista]
 
 
 # ---------- 4. Vetores ----------
