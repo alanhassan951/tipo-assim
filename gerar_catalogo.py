@@ -21,10 +21,12 @@ PASTA = Path(__file__).resolve().parent
 CACHE = PASTA / "cache"
 
 # Fora do site: cenas eróticas com menor de idade
-EXCLUIR = {"Amor Estranho Amor"}
+EXCLUIR = {"Amor Estranho Amor", "Pretty Baby", "Internato de Meninas Virgens", "Du er ikke alene", "Bolero (filme de 1984)"}
 # Títulos que chegam quebrados da Wikipédia ou que a regra do "ou" cortaria, por código do IMDb
 TITULOS = {"tt1964418": "Tomorrowland: Um Lugar Onde Nada É Impossível",
-           "tt1790864": "Maze Runner: Correr ou Morrer", "tt0119164": "Ou Tudo ou Nada"}
+           "tt1790864": "Maze Runner: Correr ou Morrer", "tt0119164": "Ou Tudo ou Nada",
+           "tt1608290": "Zoolander 2", "tt0065687": "Elvis é Assim", "tt10696896": "Stillwater: Em Busca da Verdade",
+           "tt0108147": "Mudança de Hábito 2: De Volta ao Convento", "tt0070061": "Amor e Anarquia"}
 
 GENEROS = [
     ("Animação", r"animat|anime"), ("Documentário", r"documentary"), ("Terror", r"horror|slasher"),
@@ -120,7 +122,7 @@ def detalhar(ids):
 def barrado(x, art):
     """Sem ano ou direção, ainda não estreou ou é pornográfico."""
     return bool(not x.get("ano") or not x.get("dir") or art["artigo"] in EXCLUIR or x.get("estreia", "")[:10] > time.strftime("%Y-%m-%d")
-            or re.search(r"pornogr", x.get("gen", ""), re.I) or re.search(r"(filme|longa|curta)[^.]{0,40} pornográfic", art["texto"][:400], re.I))
+            or re.search(r"pornogr", x.get("gen", ""), re.I) or re.search(r"\b(filme|longa|curta)(?: \w+){0,2} pornográfic[oa]\b", art["texto"][:400], re.I))
 
 
 def serve(x, art):
@@ -217,7 +219,9 @@ def trecho(texto, alvo=300, maximo=420):
 
 def titulo_unico(t, outros=()):
     """Quando há dois títulos ("X Y ou Z"), fica com o primeiro, a não ser que o filme se chame assim mesmo."""
-    t = " ".join(html.unescape(t).split())
+    t = " ".join(html.unescape(t).split("|")[0].split())  # depois de "|" vem outro campo da ficha
+    t = re.sub(r"\s*\((BR|filme|)\)$", "", t.rstrip(" <"))
+    t = re.split(r",? \(?ou apenas |, ou | \(ou ", t)[0]
     if " ou " in t and simples(t) in {simples(re.sub(r"\s*\([^()]*\)$", "", o)) for o in outros if o}:
         return t.strip(' "“”,;')
     t = re.sub(r"\s+ou(\s*\(.*)?$", "", t)
@@ -232,7 +236,7 @@ def titulo_brasileiro(x, art):
         t = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", t)
         t = re.split(r"<br|\n", t)[0]
         t = re.sub(r"<[^>]+>|'{2,}", "", t).strip(" |;{}")
-        if re.search(r"\w", t):
+        if re.search(r"\w", t.split("|")[0]) and not re.match(r"[\w-]+\s*=", t):
             return t
     m = re.search(r"\((?:[^()]*;\s*)?(?:bra|pt-br|bra/prt|prt/bra)\s*:\s*([^;()]+)", art["texto"][:400], re.I)
     if m:
@@ -347,7 +351,7 @@ def gravar(filmes, vetores):
     # Muda o endereço dos arquivos a cada geração, para ninguém ver a lista antiga guardada no navegador
     pagina = PASTA / "index.html"
     if pagina.exists():
-        texto = re.sub(r'(["\'](?:filmes|vetores)\.js)[^"\']*', rf'\1?v={assinatura(filmes)}', pagina.read_text(encoding="utf8"))
+        texto = re.sub(r'((?:filmes|vetores)\.js\?v=)\d+', rf'\g<1>{assinatura(filmes)}', pagina.read_text(encoding="utf8"))
         pagina.write_text(texto, encoding="utf8")
 
 

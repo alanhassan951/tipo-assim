@@ -107,13 +107,13 @@ footer h2{font-size:1.2rem;margin:0}footer p{margin:.4rem 0 0}
   </main>
 </div>
 
-<script src="filmes.js?v=3824706000"></script>
+<script src="filmes.js?v=709367081"></script>
 <script src="notas.js?v=1141532550"></script>
 <script type="module">
 // ---------- Configuração ----------
 const BIBLIOTECA = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 const MODELO = 'onnx-community/embeddinggemma-300m-ONNX';
-const ARQUIVO_VETORES = 'vetores.js?v=3824706000'; // baixado só na primeira busca
+const ARQUIVO_VETORES = 'vetores.js?v=709367081'; // baixado só na primeira busca
 const QUANTOS = 11; // resultados por busca
 const PAGINA = 40;  // filmes por vez no catálogo
 const EXEMPLOS = [
@@ -174,7 +174,7 @@ function lerProntos() { // vetores.js, gerado pelo script
   const p = window.VETORES;
   window.VETORES = null; // libera a memória do texto
   if (!p) return null;
-  if (p.id !== assinatura()) { console.warn('vetores.js?v=3824706000'); return null; }
+  if (p.id !== assinatura()) { console.warn('vetores.js não corresponde a filmes.js. Rode gerar_catalogo.py de novo.'); return null; }
   return fatiar(Float32Array.from(new Int8Array(bytes(p.dados).buffer), x => x * p.escala), p.dim);
 }
 function lerCache() {
@@ -208,7 +208,7 @@ async function preparar() {
   });
   await chegaram;
   vetores ??= lerProntos() ?? lerCache();
-  if (!vetores && FILMES.length > 200) throw new Error('vetores.js?v=3824706000');
+  if (!vetores && FILMES.length > 200) throw new Error('vetores.js não corresponde a filmes.js');
   if (!vetores) {
     const novos = [];
     for (const f of FILMES) {
