@@ -109,11 +109,11 @@ footer h2{font-size:1.2rem;margin:0}footer p{margin:.4rem 0 0}
 
 <script src="filmes.js?v=3712698660"></script>
 <script src="notas.js?v=3884009624"></script>
-<script src="vetores.js?v=3712698660"></script>
 <script type="module">
 // ---------- Configuração ----------
 const BIBLIOTECA = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
 const MODELO = 'onnx-community/embeddinggemma-300m-ONNX';
+const ARQUIVO_VETORES = 'vetores.js?v=3712698660'; // baixado só na primeira busca
 const QUANTOS = 11; // resultados por busca
 const PAGINA = 40;  // filmes por vez no catálogo
 const EXEMPLOS = [
@@ -159,10 +159,20 @@ function assinatura() { // muda quando o catálogo ou o modelo mudam; igual à d
   for (const c of MODELO + '\n' + FILMES.map(f => f.titulo + '|' + (f.clima ?? '') + '|' + f.sinopse).join('\n')) h = (h * 33 ^ c.codePointAt(0)) >>> 0;
   return String(h);
 }
-const bytes = b64 => Uint8Array.from(atob(b64), x => x.charCodeAt(0));
+function bytes(b64) {
+  const s = atob(b64), b = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+  return b;
+}
+const baixarVetores = () => window.VETORES ? Promise.resolve() : new Promise(r => {
+  const s = document.createElement('script');
+  s.src = ARQUIVO_VETORES; s.onload = s.onerror = () => r(); // sem o arquivo, quem decide é preparar()
+  document.head.append(s);
+});
 const fatiar = (tudo, d) => FILMES.map((_, i) => tudo.subarray(i * d, (i + 1) * d));
 function lerProntos() { // vetores.js, gerado pelo script
   const p = window.VETORES;
+  window.VETORES = null; // libera a memória do texto
   if (!p) return null;
   if (p.id !== assinatura()) { console.warn('vetores.js não corresponde a filmes.js. Rode gerar_catalogo.py de novo.'); return null; }
   return fatiar(Float32Array.from(new Int8Array(bytes(p.dados).buffer), x => x * p.escala), p.dim);
@@ -184,6 +194,7 @@ function gravarCache() {
 }
 async function preparar() {
   dizer('Carregando o modelo…');
+  const chegaram = vetores ? null : baixarVetores();
   const { AutoTokenizer, AutoModel } = await import(BIBLIOTECA);
   leitor ??= await AutoTokenizer.from_pretrained(MODELO);
   modelo ??= await AutoModel.from_pretrained(MODELO, {
@@ -195,7 +206,8 @@ async function preparar() {
       dizer(p.loaded < p.total ? `Carregando o modelo: ${mb(p.loaded)} de ${mb(p.total)} MB` : 'Iniciando o modelo…');
     },
   });
-  vetores = lerProntos() ?? lerCache();
+  await chegaram;
+  vetores ??= lerProntos() ?? lerCache();
   if (!vetores && FILMES.length > 200) throw new Error('vetores.js não corresponde a filmes.js');
   if (!vetores) {
     const novos = [];
@@ -262,7 +274,8 @@ function elo(txt, url, titulo) {
   a.setAttribute('aria-label', `${txt}: ${titulo} (abre em outra aba)`);
   return a;
 }
-const porTitulo = (a, b) => a.f.titulo.localeCompare(b.f.titulo, 'pt-BR');
+const alfabeto = new Intl.Collator('pt-BR');
+const porTitulo = (a, b) => alfabeto.compare(a.f.titulo, b.f.titulo);
 const porNota = (a, b) => (critica[b.i] ?? -1) - (critica[a.i] ?? -1); // sem nota vai para o fim
 function desenhar() {
   const pelaNota = $('ordem').value === 'nota';
@@ -280,7 +293,7 @@ function desenhar() {
     itens = vista.ordem.filter(x => passa(x.f)).slice(0, QUANTOS);
     if (pelaNota) itens.sort(porNota); // só muda a ordem dos mais parecidos
     $('tit').textContent = vista.tipo === 'busca' ? `Mais próximos de “${vista.frase}”` : `Parecidos com ${vista.titulo}`;
-    const p = vista.tipo === 'busca' && porPalavras(vista.frase);
+    const p = vista.tipo === 'busca' && (vista.comum === undefined ? vista.comum = porPalavras(vista.frase) : vista.comum);
     if (p) {
       const nomes = p.slice(0, 3).map(f => f.titulo).join(', ');
       $('comparacao').textContent = p.length === 0

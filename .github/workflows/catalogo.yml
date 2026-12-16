@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       total:
-        description: Quantos filmes buscar (0 = só os de meus_filmes.json)
+        description: Quantos filmes o catálogo deve ter (0 = só os de meus_filmes.json)
         default: "0"
 permissions:
   contents: write
@@ -12,7 +12,7 @@ concurrency: catalogo
 jobs:
   gerar:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 340
     env:
       TOTAL: ${{ inputs.total || '0' }}
     steps:
@@ -21,9 +21,21 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
+      - id: mes
+        run: echo "m=$(date +%Y%m)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4 # se uma geração parar no meio, a próxima continua
+        with:
+          path: cache
+          key: artigos-${{ steps.mes.outputs.m }}-${{ github.run_id }}
+          restore-keys: artigos-${{ steps.mes.outputs.m }}-
       - run: |
           if [ "$TOTAL" = "0" ]; then python gerar_catalogo.py --so-meus
           else python gerar_catalogo.py --total "$TOTAL"; fi
+      - uses: actions/cache/save@v4
+        if: always() && env.TOTAL != '0'
+        with:
+          path: cache
+          key: artigos-${{ steps.mes.outputs.m }}-${{ github.run_id }}
       - name: Gravar no repositório
         run: |
           git config user.name "github-actions[bot]"

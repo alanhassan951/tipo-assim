@@ -39,9 +39,9 @@ sessao = requests.Session()
 sessao.headers["User-Agent"] = f"TipoAssim/1.0 ({CONTATO}) python-requests"
 
 
-def pedir(url, tentativas=6, **params):
+def pedir(url, tentativas=10, **params):
     for n in range(tentativas):
-        espera = 2 ** (n + 1)
+        espera = min(2 ** (n + 1), 60)
         try:
             r = sessao.post(url, data=params, headers={"Accept": "application/json"}, timeout=90)
             if r.status_code == 200:
@@ -71,19 +71,20 @@ ARTIGO = "?a schema:about ?f; schema:isPartOf <https://pt.wikipedia.org/>."
 
 def listar(total, brasileiros):
     """Popularidade = em quantas línguas o filme tem artigo na Wikipédia."""
+    candidatos = total * 2  # boa parte dos artigos não conta o enredo
+    minimo = 25 if candidatos <= 5000 else 6 if candidatos <= 20000 else 1
     famosos = sparql(f"""SELECT ?f ?s ?a WHERE {{
-        ?f wikibase:sitelinks ?s. hint:Prior hint:rangeSafe true. FILTER(?s >= 25)
-        ?f wdt:P31 wd:Q11424. {ARTIGO} }}""")
+        ?f wdt:P31 wd:Q11424; wikibase:sitelinks ?s. FILTER(?s >= {minimo}) {ARTIGO} }}""")
     famosos += sparql(f"""SELECT DISTINCT ?f ?s ?a WHERE {{
         VALUES ?t {{ wd:Q202866 wd:Q93204 wd:Q24869 wd:Q29168811 wd:Q20650540 }}
-        ?f wdt:P31 ?t; wikibase:sitelinks ?s. FILTER(?s >= 25) {ARTIGO} }}""")
+        ?f wdt:P31 ?t; wikibase:sitelinks ?s. FILTER(?s >= {minimo}) {ARTIGO} }}""")
     nacionais = sparql(f"""SELECT DISTINCT ?f ?s ?a WHERE {{
         VALUES ?t {{ wd:Q11424 wd:Q202866 wd:Q93204 wd:Q24869 wd:Q29168811 wd:Q20650540 }}
         ?f wdt:P31 ?t; wdt:P495 wd:Q155; wikibase:sitelinks ?s. FILTER(?s >= 2) {ARTIGO} }}""")
     chave = lambda x: (-int(x["s"]), x["f"])
     escolhidos = {}
     for x in sorted(nacionais, key=chave)[:brasileiros] + sorted(famosos, key=chave):
-        if len(escolhidos) >= total:
+        if len(escolhidos) >= candidatos:
             break
         escolhidos.setdefault(x["f"].rsplit("/", 1)[1], x)
     return list(escolhidos)
@@ -116,9 +117,23 @@ def detalhar(ids):
 
 
 # ---------- 2. Enredos ----------
-def ler_artigos(filmes):
+def barrado(x, art):
+    """Sem ano ou direção, ainda não estreou ou é pornográfico."""
+    return bool(not x.get("ano") or not x.get("dir") or art["artigo"] in EXCLUIR or x.get("estreia", "")[:10] > time.strftime("%Y-%m-%d")
+            or re.search(r"pornogr", x.get("gen", ""), re.I) or re.search(r"(filme|longa|curta)[^.]{0,40} pornográfic", art["texto"][:400], re.I))
+
+
+def serve(x, art):
+    if barrado(x, art):
+        return False
+    intro, enredo = separar(art["texto"])
+    return len(enredo) >= 120 or len(historia(intro)) >= 100
+
+
+def ler_artigos(filmes, total):
+    """Lê do mais conhecido para o menos, até juntar o total pedido."""
     CACHE.mkdir(exist_ok=True)
-    arquivo, artigos = CACHE / "artigos.jsonl", {}
+    arquivo, artigos, bons, lidos = CACHE / "artigos.jsonl", {}, 0, []
     if arquivo.exists():
         for linha in arquivo.read_text(encoding="utf8").splitlines():
             try:
@@ -140,9 +155,14 @@ def ler_artigos(filmes):
                 saida.write(json.dumps(artigos[q], ensure_ascii=False) + "\n")
                 saida.flush()
                 time.sleep(.1)
-            print(f"\r  artigos: {n} de {len(filmes)}", end="", flush=True)
-    print()
-    return artigos
+            lidos.append((q, x))
+            bons += serve(x, artigos[q])
+            if n % 100 == 0:
+                print(f"\r  artigos: {n} lidos, {bons} aproveitados de {total}", end="", flush=True)
+            if bons >= total:
+                break
+    print(f"\n  {len(lidos)} artigos lidos, {bons} com enredo")
+    return lidos, artigos
 
 
 def separar(texto):
@@ -195,9 +215,11 @@ def trecho(texto, alvo=300, maximo=420):
     return saida if len(saida) <= maximo else saida[:maximo].rsplit(" ", 1)[0].rstrip(",;:") + "…"
 
 
-def titulo_unico(t):
-    """Quando há dois títulos ("X Y ou Z"), fica com o primeiro."""
+def titulo_unico(t, outros=()):
+    """Quando há dois títulos ("X Y ou Z"), fica com o primeiro, a não ser que o filme se chame assim mesmo."""
     t = " ".join(html.unescape(t).split())
+    if " ou " in t and simples(t) in {simples(re.sub(r"\s*\([^()]*\)$", "", o)) for o in outros if o}:
+        return t.strip(' "“”,;')
     t = re.sub(r"\s+ou(\s*\(.*)?$", "", t)
     t = re.sub(r"^(\S+ .+?)\s+ou\s+[\"“]?[A-Z0-9À-Ý].*$", r"\1", t.split(" / ")[0])
     return t.strip(' "“”,;')
@@ -234,13 +256,12 @@ def montar(filmes, artigos):
         base = enredo if len(enredo) >= 120 else historia(intro)
         nosso = climas.get(x.get("imdb"), {})
         sem_historia = len(base) < 100 and "sinopse" not in nosso
-        if (not x.get("ano") or not x.get("dir") or re.search(r"pornogr", brutos, re.I) or art["artigo"] in EXCLUIR
-                or x.get("estreia", "")[:10] > time.strftime("%Y-%m-%d")):
+        if barrado(x, art):
             fora += 1
             continue
         generos = [nome for nome, padrao in GENEROS if re.search(padrao, brutos, re.I)][:4]
         paises = sorted(x["pais"].split("|") if x.get("pais") else [], key=lambda p: p != "Brasil")[:3]
-        f = {"titulo": TITULOS.get(x.get("imdb")) or titulo_unico(titulo_brasileiro(x, art)), "ano": int(x["ano"]), "direcao": ", ".join(x["dir"].split("|")[:3]),
+        f = {"titulo": TITULOS.get(x.get("imdb")) or titulo_unico(titulo_brasileiro(x, art), (x.get("tbr"), x.get("tpt"), art["artigo"])), "ano": int(x["ano"]), "direcao": ", ".join(x["dir"].split("|")[:3]),
              "generos": generos, "pais": ", ".join(paises), "sinopse": trecho(base), "wiki": art["artigo"]}
         if re.fullmatch(r"tt\d+", x.get("imdb", "")):
             f["imdb"] = x["imdb"]
@@ -326,7 +347,7 @@ def gravar(filmes, vetores):
     # Muda o endereço dos arquivos a cada geração, para ninguém ver a lista antiga guardada no navegador
     pagina = PASTA / "index.html"
     if pagina.exists():
-        texto = re.sub(r'(src="(?:filmes|vetores)\.js)[^"]*"', rf'\1?v={assinatura(filmes)}"', pagina.read_text(encoding="utf8"))
+        texto = re.sub(r'(["\'](?:filmes|vetores)\.js)[^"\']*', rf'\1?v={assinatura(filmes)}', pagina.read_text(encoding="utf8"))
         pagina.write_text(texto, encoding="utf8")
 
 
@@ -368,7 +389,7 @@ def gravar_notas(filmes):
 
 def main():
     p = argparse.ArgumentParser(description="Gera filmes.js e vetores.js")
-    p.add_argument("--total", type=int, default=3000, help="quantos filmes buscar (padrão: 3000)")
+    p.add_argument("--total", type=int, default=3000, help="quantos filmes o catálogo deve ter (padrão: 3000)")
     p.add_argument("--brasileiros", type=int, help="máximo de brasileiros garantidos (padrão: um oitavo do total)")
     p.add_argument("--so-meus", action="store_true", help="usa só os filmes de meus_filmes.json, sem consultar a Wikipédia")
     p.add_argument("--so-notas", action="store_true", help="só atualiza as notas da crítica dos filmes que já estão em filmes.js")
@@ -382,7 +403,7 @@ def main():
         print("1/4 Escolhendo os filmes no Wikidata")
         filmes = detalhar(listar(a.total, a.total // 8 if a.brasileiros is None else a.brasileiros))
         print("2/4 Lendo os enredos na Wikipédia")
-        artigos = ler_artigos(filmes)
+        filmes, artigos = ler_artigos(filmes, a.total)
     print("3/4 Montando o catálogo")
     catalogo, textos = montar(filmes, artigos)
     print("4/4 Calculando os vetores (na primeira vez, baixa 310 MB)")

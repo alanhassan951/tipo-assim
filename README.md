@@ -5,7 +5,7 @@ Busca de filmes por significado, em português. O site roda inteiro no navegador
 O repositório já traz 109 filmes, e o site funciona assim. O passo 1 troca essa lista por um catálogo maior.
 
 ## 1. Gerar o catálogo
-**Pelo GitHub, sem instalar nada:** em **Actions > Gerar catálogo > Run workflow**, informe quantos filmes quer (`0` usa só os seus). Os arquivos novos são gravados no repositório.
+**Pelo GitHub, sem instalar nada:** em **Actions > Gerar catálogo > Run workflow**, informe quantos filmes o catálogo deve ter (`0` usa só os seus; 10000 leva cerca de duas horas). Os arquivos novos são gravados no repositório.
 
 **No seu computador**, com Python 3.10 ou mais novo:
 
