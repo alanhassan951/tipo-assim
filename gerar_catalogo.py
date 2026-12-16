@@ -6,7 +6,7 @@ Testar:    python gerar_catalogo.py --total 100
 Valer:     python gerar_catalogo.py
 Se parar no meio, rode de novo: ele continua de onde estava.
 """
-import argparse, base64, json, re, sys, time, unicodedata
+import argparse, base64, html, json, re, sys, time, unicodedata
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -22,6 +22,8 @@ CACHE = PASTA / "cache"
 
 # Fora do site: cenas eróticas com menor de idade
 EXCLUIR = {"Amor Estranho Amor"}
+# Títulos que chegam quebrados da Wikipédia, por código do IMDb
+TITULOS = {"tt1964418": "Tomorrowland: Um Lugar Onde Nada É Impossível"}
 
 GENEROS = [
     ("Animação", r"animat|anime"), ("Documentário", r"documentary"), ("Terror", r"horror|slasher"),
@@ -194,6 +196,7 @@ def trecho(texto, alvo=300, maximo=420):
 
 def titulo_unico(t):
     """Quando há dois títulos ("X Y ou Z"), fica com o primeiro."""
+    t = " ".join(html.unescape(t).split())
     t = re.sub(r"\s+ou(\s*\(.*)?$", "", t)
     t = re.sub(r"^(\S+ .+?)\s+ou\s+[\"“]?[A-Z0-9À-Ý].*$", r"\1", t.split(" / ")[0])
     return t.strip(' "“”,;')
@@ -236,7 +239,7 @@ def montar(filmes, artigos):
             continue
         generos = [nome for nome, padrao in GENEROS if re.search(padrao, brutos, re.I)][:4]
         paises = sorted(x["pais"].split("|") if x.get("pais") else [], key=lambda p: p != "Brasil")[:3]
-        f = {"titulo": titulo_unico(titulo_brasileiro(x, art)), "ano": int(x["ano"]), "direcao": ", ".join(x["dir"].split("|")[:3]),
+        f = {"titulo": TITULOS.get(x.get("imdb")) or titulo_unico(titulo_brasileiro(x, art)), "ano": int(x["ano"]), "direcao": ", ".join(x["dir"].split("|")[:3]),
              "generos": generos, "pais": ", ".join(paises), "sinopse": trecho(base), "wiki": art["artigo"]}
         if re.fullmatch(r"tt\d+", x.get("imdb", "")):
             f["imdb"] = x["imdb"]
@@ -322,8 +325,8 @@ def gravar(filmes, vetores):
     # Muda o endereço dos arquivos a cada geração, para ninguém ver a lista antiga guardada no navegador
     pagina = PASTA / "index.html"
     if pagina.exists():
-        html = re.sub(r'(src="(?:filmes|vetores)\.js)[^"]*"', rf'\1?v={assinatura(filmes)}"', pagina.read_text(encoding="utf8"))
-        pagina.write_text(html, encoding="utf8")
+        texto = re.sub(r'(src="(?:filmes|vetores)\.js)[^"]*"', rf'\1?v={assinatura(filmes)}"', pagina.read_text(encoding="utf8"))
+        pagina.write_text(texto, encoding="utf8")
 
 
 def main():
