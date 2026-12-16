@@ -145,7 +145,7 @@ const dizer = t => { if ($('estado').textContent !== t) $('estado').textContent 
 
 // ---------- Modelo ----------
 // O título fica fora do texto: com ele, "poderosos" puxava O Poderoso Chefão
-const texto = f => `title: none | text: ${f.generos.join(', ')}. ${f.sinopse}`;
+const texto = f => `title: none | text: ${f.generos.join(', ')}. ${f.clima ?? ''} ${f.sinopse}`;
 const vetor = async t => (await modelo(await leitor(t))).sentence_embedding.data;
 function assinatura() { // muda quando o catálogo ou o modelo mudam; igual à do gerar_catalogo.py
   let h = 5381;
@@ -241,7 +241,7 @@ function porPalavras(frase) {
   const ps = limpar(frase).match(/[a-z0-9]+/g)?.filter(p => !COMUNS.has(p)) ?? [];
   if (!ps.length) return null;
   return FILMES.filter(f => {
-    const t = new Set(limpar([f.titulo, f.direcao, f.pais, f.generos.join(' '), f.sinopse].join(' ')).match(/[a-z0-9]+/g));
+    const t = new Set(limpar([f.titulo, f.direcao, f.pais, f.generos.join(' '), f.clima ?? '', f.sinopse].join(' ')).match(/[a-z0-9]+/g));
     return ps.every(p => t.has(p));
   });
 }
@@ -279,7 +279,7 @@ function desenhar() {
   $('lista').className = 'lista' + (vista.tipo === 'catalogo' ? '' : ' busca');
   $('lista').replaceChildren(...itens.map(({ f, i }) => {
     const li = el('li');
-    li.append(el('h3', f.titulo), el('p', `${f.ano}, de ${f.direcao}.${f.generos.length ? ` ${f.generos.join(', ')}.` : ''}`, 'ficha'), el('p', f.sinopse));
+    li.append(el('h3', f.titulo), el('p', `${f.ano}, de ${f.direcao}.${f.generos.length ? ` ${f.generos.join(', ')}.` : ''}`, 'ficha'), ...(f.clima ? [el('p', f.clima, 'clima')] : []), el('p', f.sinopse));
     const acoes = el('div', '', 'acoes');
     if (vetores) {
       const b = el('button', 'Ver parecidos', 'texto');
