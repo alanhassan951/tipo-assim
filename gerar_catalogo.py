@@ -319,6 +319,11 @@ def gravar(filmes, vetores):
     dados = base64.b64encode(np.round(vetores / escala).astype(np.int8).tobytes()).decode()
     (PASTA / "vetores.js").write_text("window.VETORES = " + json.dumps(
         {"id": assinatura(filmes), "dim": int(vetores.shape[1]), "escala": escala, "dados": dados}) + ";\n", encoding="utf8")
+    # Muda o endereço dos arquivos a cada geração, para ninguém ver a lista antiga guardada no navegador
+    pagina = PASTA / "index.html"
+    if pagina.exists():
+        html = re.sub(r'(src="(?:filmes|vetores)\.js)[^"]*"', rf'\1?v={assinatura(filmes)}"', pagina.read_text(encoding="utf8"))
+        pagina.write_text(html, encoding="utf8")
 
 
 def main():

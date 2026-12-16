@@ -106,8 +106,8 @@ footer h2{font-size:1.2rem;margin:0}footer p{margin:.4rem 0 0}
   </main>
 </div>
 
-<script src="filmes.js"></script>
-<script src="vetores.js"></script>
+<script src="filmes.js?v=617706158"></script>
+<script src="vetores.js?v=617706158"></script>
 <script type="module">
 // ---------- Configuração ----------
 const BIBLIOTECA = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
@@ -189,6 +189,7 @@ async function preparar() {
     },
   });
   vetores = lerProntos() ?? lerCache();
+  if (!vetores && FILMES.length > 200) throw new Error('vetores.js não corresponde a filmes.js');
   if (!vetores) {
     const novos = [];
     for (const f of FILMES) {
