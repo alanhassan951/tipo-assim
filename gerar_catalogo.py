@@ -14,7 +14,7 @@ import numpy as np
 import requests
 
 CONTATO = "https://github.com/alanhassan951"  # a Wikipédia pede um contato de quem usa a API
-MODELO = "Xenova/multilingual-e5-small"       # precisa ser o mesmo do index.html
+MODELO = "onnx-community/embeddinggemma-300m-ONNX"  # precisa ser o mesmo do index.html
 WIKIDATA = "https://query.wikidata.org/sparql"
 WIKIPEDIA = "https://pt.wikipedia.org/w/api.php"
 PASTA = Path(__file__).resolve().parent
@@ -221,17 +221,18 @@ def montar(filmes, artigos):
             f = prontos[i][0]
             f.update({k: v for k, v in meu.items() if k != "wiki"})
             f["propria"] = True
-            textos[i] = f"{meu['sinopse']} {textos[i][400:1200]}"
+            textos[i] = meu["sinopse"]
         else:
             soltos.append(meu["titulo"])
             prontos.append(({**meu, "propria": True}, set()))
             textos.append(meu["sinopse"])
             usados.add(len(prontos) - 1)
-    if soltos:
+    if soltos and filmes:
         nomes = ", ".join(soltos[:20]) + (" e outros" if len(soltos) > 20 else "")
         print(f"  {len(soltos)} dos seus filmes entraram sem links (confira se algum repetiu): {nomes}")
     lista = [f for f, _ in prontos]
-    return lista, [f"passage: {f['titulo']}. {', '.join(f['generos'])}. {f['pais']}. {t}" for f, t in zip(lista, textos)]
+    # O título fica fora do texto: com ele, "poderosos" puxava O Poderoso Chefão
+    return lista, [f"title: none | text: {', '.join(f['generos'])}. {t}" for f, t in zip(lista, textos)]
 
 
 # ---------- 4. Vetores ----------
@@ -241,17 +242,18 @@ def vetorizar(textos):
     from huggingface_hub import hf_hub_download
     from tokenizers import Tokenizer
     tok = Tokenizer.from_file(hf_hub_download(MODELO, "tokenizer.json"))
-    tok.enable_truncation(384)
+    tok.enable_truncation(256)
+    hf_hub_download(MODELO, "onnx/model_quantized.onnx_data")  # os pesos ficam ao lado do modelo
     rede = ort.InferenceSession(hf_hub_download(MODELO, "onnx/model_quantized.onnx"), providers=["CPUExecutionProvider"])
-    entradas, saida = {e.name for e in rede.get_inputs()}, []
+    saida = []
     for n, texto in enumerate(textos, 1):
         cod = tok.encode(texto)
-        ids, mascara = np.array([cod.ids], dtype=np.int64), np.array([cod.attention_mask], dtype=np.int64)
-        dados = {"input_ids": ids, "attention_mask": mascara, "token_type_ids": np.zeros_like(ids)}
-        v = rede.run(["last_hidden_state"], {k: d for k, d in dados.items() if k in entradas})[0][0]
-        v = v[mascara[0] == 1].mean(axis=0)
+        usar = [i for i, m in enumerate(cod.attention_mask) if m]
+        ids = np.array([[cod.ids[i] for i in usar]], dtype=np.int64)
+        v = rede.run(["sentence_embedding"], {"input_ids": ids, "attention_mask": np.ones_like(ids)})[0][0]
         saida.append(v / np.linalg.norm(v))
-        print(f"\r  vetores: {n} de {len(textos)}", end="", flush=True)
+        if n % 20 == 0 or n == len(textos):
+            print(f"\r  vetores: {n} de {len(textos)}", end="", flush=True)
     print()
     return np.array(saida, dtype=np.float32)
 
@@ -278,14 +280,17 @@ def main():
     p = argparse.ArgumentParser(description="Gera filmes.js e vetores.js")
     p.add_argument("--total", type=int, default=3000, help="quantos filmes buscar (padrão: 3000)")
     p.add_argument("--brasileiros", type=int, help="máximo de brasileiros garantidos (padrão: um quinto do total)")
+    p.add_argument("--so-meus", action="store_true", help="usa só os filmes de meus_filmes.json, sem consultar a Wikipédia")
     a = p.parse_args()
-    print("1/4 Escolhendo os filmes no Wikidata")
-    filmes = detalhar(listar(a.total, a.total // 5 if a.brasileiros is None else a.brasileiros))
-    print("2/4 Lendo os enredos na Wikipédia")
-    artigos = ler_artigos(filmes)
+    filmes, artigos = [], {}
+    if not a.so_meus:
+        print("1/4 Escolhendo os filmes no Wikidata")
+        filmes = detalhar(listar(a.total, a.total // 5 if a.brasileiros is None else a.brasileiros))
+        print("2/4 Lendo os enredos na Wikipédia")
+        artigos = ler_artigos(filmes)
     print("3/4 Montando o catálogo")
     catalogo, textos = montar(filmes, artigos)
-    print("4/4 Calculando os vetores (na primeira vez, baixa 120 MB)")
+    print("4/4 Calculando os vetores (na primeira vez, baixa 310 MB)")
     gravar(catalogo, vetorizar(textos))
     print(f"Pronto: {len(catalogo)} filmes, {sum('Brasil' in f['pais'] for f in catalogo)} brasileiros. Abra o index.html.")
 

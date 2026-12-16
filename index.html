@@ -81,7 +81,7 @@ footer h2{font-size:1.2rem;margin:0}footer p{margin:.4rem 0 0}
       <label class="painel"><span class="sr">Descreva o filme que você quer ver</span>
         <textarea id="q" rows="2" maxlength="300" enterkeyhint="search" placeholder="Quero um filme tipo assim…"></textarea></label>
       <div class="base">
-        <p id="estado" role="status">Escreva do seu jeito. A primeira busca baixa cerca de 120 MB; prefira o Wi-Fi.</p>
+        <p id="estado" role="status">Escreva do seu jeito. A primeira busca baixa cerca de 310 MB; prefira o Wi-Fi.</p>
         <button class="buscar" id="buscar">Buscar</button>
       </div>
       <div class="lampadas" aria-hidden="true"></div>
@@ -111,7 +111,7 @@ footer h2{font-size:1.2rem;margin:0}footer p{margin:.4rem 0 0}
 <script type="module">
 // ---------- Configuração ----------
 const BIBLIOTECA = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2';
-const MODELO = 'Xenova/multilingual-e5-small';
+const MODELO = 'onnx-community/embeddinggemma-300m-ONNX';
 const QUANTOS = 11; // resultados por busca
 const PAGINA = 40;  // filmes por vez no catálogo
 const EXEMPLOS = [
@@ -127,7 +127,7 @@ const $ = id => document.getElementById(id);
 const FILMES = window.FILMES ?? [];
 const q = $('q');
 const CHAVE = 'tipo-assim-vetores';
-let vetores = null, extrator = null, preparo = null, pedido = 0;
+let vetores = null, leitor = null, modelo = null, preparo = null, pedido = 0;
 let vista = { tipo: 'catalogo' }, mostrados = PAGINA;
 
 // Letreiro
@@ -144,8 +144,9 @@ const acender = f => lampadas.forEach((l, i) => l.classList.toggle('acesa', i < 
 const dizer = t => { if ($('estado').textContent !== t) $('estado').textContent = t; };
 
 // ---------- Modelo ----------
-const texto = f => `passage: ${f.titulo}. ${f.generos.join(', ')}. ${f.pais}. ${f.sinopse}`;
-const vetor = async t => (await extrator(t, { pooling: 'mean', normalize: true })).data;
+// O título fica fora do texto: com ele, "poderosos" puxava O Poderoso Chefão
+const texto = f => `title: none | text: ${f.generos.join(', ')}. ${f.sinopse}`;
+const vetor = async t => (await modelo(await leitor(t))).sentence_embedding.data;
 function assinatura() { // muda quando o catálogo ou o modelo mudam; igual à do gerar_catalogo.py
   let h = 5381;
   for (const c of MODELO + '\n' + FILMES.map(f => f.titulo + '|' + f.sinopse).join('\n')) h = (h * 33 ^ c.codePointAt(0)) >>> 0;
@@ -176,11 +177,12 @@ function gravarCache() {
 }
 async function preparar() {
   dizer('Carregando o modelo…');
-  const { pipeline } = await import(BIBLIOTECA);
-  extrator ??= await pipeline('feature-extraction', MODELO, {
+  const { AutoTokenizer, AutoModel } = await import(BIBLIOTECA);
+  leitor ??= await AutoTokenizer.from_pretrained(MODELO);
+  modelo ??= await AutoModel.from_pretrained(MODELO, {
     dtype: 'q8', device: 'wasm',
     progress_callback: p => {
-      if (p.status !== 'progress' || !p.file?.endsWith('.onnx') || !p.total) return;
+      if (p.status !== 'progress' || !(p.total > 1e7)) return; // só o arquivo grande
       acender(.85 * p.loaded / p.total);
       const mb = n => Math.round(n / 1e6);
       dizer(p.loaded < p.total ? `Carregando o modelo: ${mb(p.loaded)} de ${mb(p.total)} MB` : 'Iniciando o modelo…');
@@ -215,7 +217,7 @@ async function buscar() {
   try {
     await pronto();
     dizer('Buscando…');
-    const v = await vetor('query: ' + frase);
+    const v = await vetor('task: search result | query: ' + frase);
     if (meu !== pedido) return;
     vista = { tipo: 'busca', frase, ordem: ordenar(v) };
     desenhar(); revelar();

@@ -1,0 +1,31 @@
+name: Gerar catálogo
+on:
+  workflow_dispatch:
+    inputs:
+      total:
+        description: Quantos filmes buscar (0 = só os de meus_filmes.json)
+        default: "0"
+permissions:
+  contents: write
+concurrency: catalogo
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      TOTAL: ${{ inputs.total || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: |
+          if [ "$TOTAL" = "0" ]; then python gerar_catalogo.py --so-meus
+          else python gerar_catalogo.py --total "$TOTAL"; fi
+      - name: Gravar no repositório
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add filmes.js vetores.js
+          git diff --cached --quiet || { git commit -m "Atualiza o catálogo"; git pull --rebase; git push; }
