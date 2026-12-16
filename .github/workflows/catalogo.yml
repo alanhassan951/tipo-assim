@@ -21,7 +21,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - run: |
-          if [ "$TOTAL" = "0" ]; then python gerar_catalogo.py --so-meus
+          if [ "$TOTAL" = "1" ]; then python avaliar.py; elif [ "$TOTAL" = "0" ]; then python gerar_catalogo.py --so-meus
           else python gerar_catalogo.py --total "$TOTAL"; fi
       - name: Gravar no repositório
         run: |

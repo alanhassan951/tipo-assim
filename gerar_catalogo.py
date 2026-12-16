@@ -99,7 +99,7 @@ def detalhar(ids):
               OPTIONAL {{ ?f wdt:P57 ?di. ?di rdfs:label ?dm FILTER(LANG(?dm) = "mul") }}
               OPTIONAL {{ ?f wdt:P57 ?di. ?di rdfs:label ?de FILTER(LANG(?de) = "en") }}
               BIND(COALESCE(?de, ?dm) AS ?dl)
-              OPTIONAL {{ ?f wdt:P136/rdfs:label ?gl FILTER(LANG(?gl) = "en") }}
+              OPTIONAL {{ ?f (wdt:P136|wdt:P31)/rdfs:label ?gl FILTER(LANG(?gl) = "en") }}
               OPTIONAL {{ ?f wdt:P495/rdfs:label ?cl FILTER(LANG(?cl) = "pt") }}
             }} GROUP BY ?f ?a"""):
             achados[x["f"].rsplit("/", 1)[1]] = x
@@ -155,6 +155,7 @@ def separar(texto):
 def trecho(texto, alvo=300, maximo=420):
     """Primeiras frases inteiras, sem os nomes dos atores entre parênteses."""
     texto = re.sub(r"\s*\([^()]*\)", "", texto)
+    texto = re.sub(r"\s*\[[^\[\]]*\]\??", "", texto)  # marcas como [carece de fontes]?
     saida = ""
     for frase in re.split(r"(?<=[.!?…])\s+(?=[A-ZÀ-Ý\"“])", texto):
         if saida and len(saida) + len(frase) > maximo:
@@ -172,6 +173,8 @@ def titulo_brasileiro(x, art):
         t = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]*)\]\]", r"\1", t)
         t = re.split(r"<br|\n", t)[0]
         t = re.sub(r"<[^>]+>|'{2,}", "", t).strip(" |;")
+        t = re.sub(r"\s+ou$", "", re.sub(r"(?<=\w\s)ou \(.*$", "ou", t))
+        t = re.sub(r"^(\S+ .+?) ou [A-Z0-9À-Ý].*$", r"\1", t)  # dois títulos: fica o primeiro
         if t:
             return t
     m = re.search(r"\((?:[^()]*;\s*)?(?:bra|pt-br|bra/prt|prt/bra)\s*:\s*([^;()]+)", art["texto"][:400], re.I)
