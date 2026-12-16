@@ -149,7 +149,7 @@ const texto = f => `title: none | text: ${f.generos.join(', ')}. ${f.clima ?? ''
 const vetor = async t => (await modelo(await leitor(t))).sentence_embedding.data;
 function assinatura() { // muda quando o catálogo ou o modelo mudam; igual à do gerar_catalogo.py
   let h = 5381;
-  for (const c of MODELO + '\n' + FILMES.map(f => f.titulo + '|' + f.sinopse).join('\n')) h = (h * 33 ^ c.codePointAt(0)) >>> 0;
+  for (const c of MODELO + '\n' + FILMES.map(f => f.titulo + '|' + (f.clima ?? '') + '|' + f.sinopse).join('\n')) h = (h * 33 ^ c.codePointAt(0)) >>> 0;
   return String(h);
 }
 const bytes = b64 => Uint8Array.from(atob(b64), x => x.charCodeAt(0));

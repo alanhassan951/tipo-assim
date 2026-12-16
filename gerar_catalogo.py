@@ -305,7 +305,7 @@ def vetorizar(textos):
 
 def assinatura(filmes):  # igual à função de mesmo nome no index.html
     h = 5381
-    for c in MODELO + "\n" + "\n".join(f["titulo"] + "|" + f["sinopse"] for f in filmes):
+    for c in MODELO + "\n" + "\n".join(f["titulo"] + "|" + f.get("clima", "") + "|" + f["sinopse"] for f in filmes):
         h = ((h * 33) ^ ord(c)) & 0xFFFFFFFF
     return str(h)
 
