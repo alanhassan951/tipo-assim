@@ -22,8 +22,9 @@ CACHE = PASTA / "cache"
 
 # Fora do site: cenas eróticas com menor de idade
 EXCLUIR = {"Amor Estranho Amor"}
-# Títulos que chegam quebrados da Wikipédia, por código do IMDb
-TITULOS = {"tt1964418": "Tomorrowland: Um Lugar Onde Nada É Impossível"}
+# Títulos que chegam quebrados da Wikipédia ou que a regra do "ou" cortaria, por código do IMDb
+TITULOS = {"tt1964418": "Tomorrowland: Um Lugar Onde Nada É Impossível",
+           "tt1790864": "Maze Runner: Correr ou Morrer", "tt0119164": "Ou Tudo ou Nada"}
 
 GENEROS = [
     ("Animação", r"animat|anime"), ("Documentário", r"documentary"), ("Terror", r"horror|slasher"),
