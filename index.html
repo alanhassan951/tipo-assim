@@ -52,7 +52,7 @@ input[type=checkbox]{width:1.15rem;height:1.15rem;accent-color:var(--vinho);vert
 .lista{list-style:none;margin:1.75rem 0 0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2.25rem 3rem}
 .lista h3{margin:0;font:400 2.3rem/1 "League Gothic",Impact,sans-serif;text-transform:uppercase;letter-spacing:.012em;color:var(--vinho);overflow-wrap:break-word}
 .lista p{margin:.4rem 0 0;max-width:38rem}
-.ficha{font-weight:600}
+.ficha{font-weight:600}.lista p.nota{margin-top:.1rem}
 .lista.busca li:first-child{grid-column:1/-1;background:var(--painel);border-radius:.3rem;padding:1.6rem 1.75rem 1.3rem}
 .lista.busca li:first-child h3{font-size:clamp(3rem,7vw,5rem);line-height:.95}
 .lista.busca li:first-child p{font-size:1.15rem}
@@ -92,6 +92,7 @@ footer h2{font-size:1.2rem;margin:0}footer p{margin:.4rem 0 0}
       <div class="filtros">
         <h2 id="tit" tabindex="-1"></h2>
         <label>Gênero <select id="genero"><option value="">Todos</option></select></label>
+        <label id="campo-ordem" hidden>Ordenar por <select id="ordem"><option value="">Título</option><option value="nota">Melhor nota</option></select></label>
         <label><input type="checkbox" id="br">Só brasileiros</label>
       </div>
       <p class="comparacao" id="comparacao" hidden></p>
@@ -101,12 +102,13 @@ footer h2{font-size:1.2rem;margin:0}footer p{margin:.4rem 0 0}
 
     <footer><h2>Como funciona</h2>
       <p>Um modelo de linguagem transforma cada sinopse e a sua frase em listas de números que representam o sentido. O site mostra os filmes com números mais próximos dos seus. Tudo acontece no seu navegador, e o que você escreve não é enviado a ninguém.</p>
-      <p id="fontes" hidden>Os dados vêm do <a href="https://www.wikidata.org/">Wikidata</a>. Os textos marcados como “Texto da Wikipédia” são trechos adaptados dos artigos em português, escritos por seus colaboradores e usados sob a licença <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br">CC BY-SA 4.0</a>. Este site não tem ligação com o IMDb nem com a Wikipédia.</p>
+      <p id="fontes" hidden>Os dados vêm do <a href="https://www.wikidata.org/">Wikidata</a>. Os textos marcados como “Texto da Wikipédia” são trechos adaptados dos artigos em português, escritos por seus colaboradores e usados sob a licença <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.pt-br">CC BY-SA 4.0</a>. <span id="fonte-notas" hidden>A nota da crítica vai de 0 a 10 e é a média entre Rotten Tomatoes e Metacritic, conforme registrada no Wikidata; quando só um deles tem nota, vale a dele. </span>Este site não tem ligação com IMDb, Wikipédia, Rotten Tomatoes ou Metacritic.</p>
     </footer>
   </main>
 </div>
 
 <script src="filmes.js?v=3712698660"></script>
+<script src="notas.js"></script>
 <script src="vetores.js?v=3712698660"></script>
 <script type="module">
 // ---------- Configuração ----------
@@ -125,6 +127,11 @@ const EXEMPLOS = [
 
 const $ = id => document.getElementById(id);
 const FILMES = window.FILMES ?? [];
+const NOTAS = window.NOTAS ?? {}; // notas.js: código do IMDb -> [Rotten Tomatoes, Metacritic]
+const critica = FILMES.map(f => {
+  const n = (NOTAS[f.imdb] ?? []).filter(x => x !== null);
+  return n.length ? Math.round(n.reduce((a, b) => a + b) / n.length * 10) / 10 : null;
+});
 const q = $('q');
 const CHAVE = 'tipo-assim-vetores';
 let vetores = null, leitor = null, modelo = null, preparo = null, pedido = 0;
@@ -255,18 +262,23 @@ function elo(txt, url, titulo) {
   a.setAttribute('aria-label', `${txt}: ${titulo} (abre em outra aba)`);
   return a;
 }
+const porTitulo = (a, b) => a.f.titulo.localeCompare(b.f.titulo, 'pt-BR');
+const porNota = (a, b) => (critica[b.i] ?? -1) - (critica[a.i] ?? -1); // sem nota vai para o fim
 function desenhar() {
+  const pelaNota = $('ordem').value === 'nota';
+  $('ordem').options[0].text = vista.tipo === 'catalogo' ? 'Título' : 'Mais parecidos';
   const g = $('genero').value, br = $('br').checked;
   const passa = f => (!g || f.generos.includes(g)) && (!br || f.pais.includes('Brasil'));
   let itens, resto = 0;
   $('comparacao').hidden = true;
   if (vista.tipo === 'catalogo') {
-    itens = FILMES.map((f, i) => ({ f, i })).filter(x => passa(x.f)).sort((a, b) => a.f.titulo.localeCompare(b.f.titulo, 'pt-BR'));
+    itens = FILMES.map((f, i) => ({ f, i })).filter(x => passa(x.f)).sort((a, b) => pelaNota && porNota(a, b) || porTitulo(a, b));
     $('tit').textContent = itens.length === 1 ? '1 filme no catálogo' : `${itens.length.toLocaleString('pt-BR')} filmes no catálogo`;
     resto = itens.length - mostrados;
     itens = itens.slice(0, mostrados);
   } else {
     itens = vista.ordem.filter(x => passa(x.f)).slice(0, QUANTOS);
+    if (pelaNota) itens.sort(porNota); // só muda a ordem dos mais parecidos
     $('tit').textContent = vista.tipo === 'busca' ? `Mais próximos de “${vista.frase}”` : `Parecidos com ${vista.titulo}`;
     const p = vista.tipo === 'busca' && porPalavras(vista.frase);
     if (p) {
@@ -280,7 +292,9 @@ function desenhar() {
   $('lista').className = 'lista' + (vista.tipo === 'catalogo' ? '' : ' busca');
   $('lista').replaceChildren(...itens.map(({ f, i }) => {
     const li = el('li');
-    li.append(el('h3', f.titulo), el('p', `${f.ano}, de ${f.direcao}.${f.generos.length ? ` ${f.generos.join(', ')}.` : ''}`, 'ficha'), ...(f.clima ? [el('p', f.clima, 'clima')] : []), el('p', f.sinopse));
+    li.append(el('h3', f.titulo), el('p', `${f.ano}, de ${f.direcao}.${f.generos.length ? ` ${f.generos.join(', ')}.` : ''}`, 'ficha'),
+      ...(critica[i] !== null ? [el('p', `Nota da crítica: ${critica[i].toLocaleString('pt-BR', { minimumFractionDigits: 1 })}`, 'nota')] : pelaNota ? [el('p', 'Sem nota da crítica', 'nota')] : []),
+      ...(f.clima ? [el('p', f.clima, 'clima')] : []), el('p', f.sinopse));
     const acoes = el('div', '', 'acoes');
     if (vetores) {
       const b = el('button', 'Ver parecidos', 'texto');
@@ -315,12 +329,13 @@ q.oninput = ajustar;
 q.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); $('form').requestSubmit(); } };
 addEventListener('resize', ajustar);
 document.fonts.ready.then(ajustar);
-$('genero').onchange = $('br').onchange = () => { mostrados = PAGINA; desenhar(); };
+$('genero').onchange = $('br').onchange = $('ordem').onchange = () => { mostrados = PAGINA; desenhar(); };
 $('mais').onclick = () => {
   const antes = mostrados; mostrados += PAGINA; desenhar();
   const li = $('lista').children[antes]; li.tabIndex = -1; li.focus({ preventScroll: true });
 };
 if (FILMES.some(f => f.wiki)) $('fontes').hidden = false;
+if (critica.some(n => n !== null)) $('campo-ordem').hidden = $('fonte-notas').hidden = false;
 if (!FILMES.length) dizer('O arquivo filmes.js não carregou. Deixe-o na mesma pasta do index.html e confira as vírgulas.');
 desenhar(); ajustar();
 </script>

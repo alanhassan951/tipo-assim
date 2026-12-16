@@ -31,8 +31,12 @@ As frases de clima ("triste e de chorar", "leve para a família") ficam em `clim
 As sinopses ficam em `meus_filmes.json` e têm prioridade sobre as da Wikipédia. Depois de mudar, rode o script de novo.
 Não edite `filmes.js` à mão: os vetores deixam de combinar e o navegador recalcula tudo, o que é lento.
 
+## Notas da crítica
+Ficam em `notas.js`: Rotten Tomatoes (nota média) e Metacritic, de 0 a 10, lidas do Wikidata. O site mostra a média das duas.
+Elas são atualizadas junto com o catálogo. Para atualizar só as notas, rode **Actions > Atualizar notas > Run workflow** ou `python gerar_catalogo.py --so-notas`.
+
 ## Fontes e licenças
-- Wikidata: CC0
+- Wikidata: CC0 (inclui as notas da crítica)
 - Trechos de enredo: Wikipédia em português, CC BY-SA 4.0. O rodapé e os links de cada filme dão o crédito; mantenha os dois.
 - IMDb: só o link. Nenhum dado do IMDb é usado.
 - Modelo: EmbeddingGemma 300M, do Google, sob os [termos de uso do Gemma](https://ai.google.dev/gemma/terms), na versão `onnx-community/embeddinggemma-300m-ONNX`. O visitante baixa cerca de 310 MB na primeira busca.

@@ -6,7 +6,7 @@ Testar:    python gerar_catalogo.py --total 100
 Valer:     python gerar_catalogo.py
 Se parar no meio, rode de novo: ele continua de onde estava.
 """
-import argparse, base64, html, json, re, sys, time, unicodedata
+import argparse, base64, html, json, re, sys, time, unicodedata, zlib
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -330,12 +330,53 @@ def gravar(filmes, vetores):
         pagina.write_text(texto, encoding="utf8")
 
 
+# ---------- 5. Notas da crítica ----------
+CRITICA = {"Q105584": (0, r"(\d+(?:[.,]\d+)?)\s*/\s*10", 1), "Q150248": (1, r"(\d+)(?:\s*/\s*100)?", 10)}  # Rotten Tomatoes, Metacritic
+
+
+def ler_notas(linhas):
+    """Fica com a nota mais recente de cada site, de 0 a 10. O percentual do tomatômetro não entra: mede aprovação, não nota."""
+    achadas = {}
+    for x in sorted(linhas, key=lambda x: x.get("d", "")):
+        lugar, padrao, divisor = CRITICA[x["r"].rsplit("/", 1)[1]]
+        m = re.fullmatch(padrao, x["s"].strip())
+        valor = float(m[1].replace(",", ".")) / divisor if m else -1
+        if 0 <= valor <= 10:
+            achadas.setdefault(x["i"], [None, None])[lugar] = round(valor, 1)
+    return dict(sorted(achadas.items()))
+
+
+def gravar_notas(filmes):
+    ids, linhas = sorted({f["imdb"] for f in filmes if f.get("imdb")}), []
+    for i in range(0, len(ids), 200):
+        valores = " ".join(f'"{c}"' for c in ids[i:i + 200])
+        linhas += sparql(f"""SELECT DISTINCT ?i ?r ?s ?d WHERE {{
+            VALUES ?i {{ {valores} }} VALUES ?r {{ wd:Q105584 wd:Q150248 }}
+            ?f wdt:P345 ?i; p:P444 ?n. ?n ps:P444 ?s; pq:P447 ?r; wikibase:rank ?k.
+            FILTER(?k != wikibase:DeprecatedRank) OPTIONAL {{ ?n pq:P585 ?d }} }}""")
+        time.sleep(1)
+    notas = ler_notas(linhas)
+    dados = json.dumps(notas, separators=(",", ":"))
+    (PASTA / "notas.js").write_text("// Gerado por gerar_catalogo.py. Código do IMDb: [Rotten Tomatoes, Metacritic], de 0 a 10. Dados: Wikidata (CC0).\n"
+                                    f"window.NOTAS = {dados};\n", encoding="utf8")
+    pagina = PASTA / "index.html"
+    if pagina.exists():
+        versao = zlib.crc32(dados.encode())
+        pagina.write_text(re.sub(r'(src="notas\.js)[^"]*"', rf'\1?v={versao}"', pagina.read_text(encoding="utf8")), encoding="utf8")
+    print(f"Notas da crítica: {len(notas)} de {len(filmes)} filmes")
+
+
 def main():
     p = argparse.ArgumentParser(description="Gera filmes.js e vetores.js")
     p.add_argument("--total", type=int, default=3000, help="quantos filmes buscar (padrão: 3000)")
     p.add_argument("--brasileiros", type=int, help="máximo de brasileiros garantidos (padrão: um oitavo do total)")
     p.add_argument("--so-meus", action="store_true", help="usa só os filmes de meus_filmes.json, sem consultar a Wikipédia")
+    p.add_argument("--so-notas", action="store_true", help="só atualiza as notas da crítica dos filmes que já estão em filmes.js")
     a = p.parse_args()
+    if a.so_notas:
+        js = (PASTA / "filmes.js").read_text(encoding="utf8")
+        gravar_notas(json.loads(js[js.index("["):js.rindex("]") + 1]))
+        return
     filmes, artigos = [], {}
     if not a.so_meus:
         print("1/4 Escolhendo os filmes no Wikidata")
@@ -346,6 +387,8 @@ def main():
     catalogo, textos = montar(filmes, artigos)
     print("4/4 Calculando os vetores (na primeira vez, baixa 310 MB)")
     gravar(catalogo, vetorizar(textos))
+    if not a.so_meus:
+        gravar_notas(catalogo)
     print(f"Pronto: {len(catalogo)} filmes, {sum('Brasil' in f['pais'] for f in catalogo)} brasileiros. Abra o index.html.")
 
 
