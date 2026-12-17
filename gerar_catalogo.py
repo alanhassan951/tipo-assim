@@ -303,10 +303,40 @@ def montar(filmes, artigos):
     lista = [f for i, (f, _) in enumerate(prontos) if i not in fracos or i in usados]
     print(f"  {fora + len(prontos) - len(lista)} filmes ficaram de fora por falta de ano, direção ou enredo, ou por ainda não terem estreado")
     # O título fica fora do texto: com ele, "poderosos" puxava O Poderoso Chefão
-    return lista, [
-        f"title: none | text: {', '.join(f['generos'])}. "
-        # com a frase de clima, uma sinopse curta: senão a história abafa o clima
-        + (f"{f['clima']} {trecho(f['sinopse'], 80, 200)}" if f.get("clima") else f["sinopse"]) for f in lista]
+    return lista, [texto_do_modelo(f) for f in lista]
+
+
+def texto_do_modelo(f):
+    # com a frase de clima, uma sinopse curta: senão a história abafa o clima
+    historia = f"{f['clima']} {trecho(f['sinopse'], 80, 200)}" if f.get("clima") else f["sinopse"]
+    return f"title: none | text: {', '.join(f['generos'])}. {historia}"
+
+
+def atualizar_descricoes():
+    """Aplica climas.json e meus_filmes.json ao catálogo pronto e recalcula só os filmes que mudaram."""
+    ler = lambda nome, a, z: (lambda t: json.loads(t[t.index(a):t.rindex(z) + 1]))((PASTA / nome).read_text(encoding="utf8"))
+    filmes, v = ler("filmes.js", "[", "]"), ler("vetores.js", "{", "}")
+    if v["id"] != assinatura(filmes):
+        sys.exit("vetores.js não corresponde a filmes.js. Gere o catálogo inteiro.")
+    vetores = np.frombuffer(base64.b64decode(v["dados"]), np.int8).reshape(-1, v["dim"]).astype(np.float32) * v["escala"]
+    climas = json.loads((PASTA / "climas.json").read_text(encoding="utf8"))
+    meus = {(simples(m["titulo"]), m["ano"]): m for m in json.loads((PASTA / "meus_filmes.json").read_text(encoding="utf8"))}
+    mudou = []
+    for i, f in enumerate(filmes):
+        antes = texto_do_modelo(f)
+        if f.get("propria") and "clima" not in f:
+            f["sinopse"] = meus.get((simples(f["titulo"]), f["ano"]), f)["sinopse"]
+        elif f.get("imdb") in climas:
+            nosso = climas[f["imdb"]]
+            f["clima"] = nosso["clima"]
+            if "sinopse" in nosso:
+                f.update(sinopse=nosso["sinopse"], propria=True)
+        if texto_do_modelo(f) != antes:
+            mudou.append(i)
+    if mudou:
+        vetores[mudou] = vetorizar([texto_do_modelo(filmes[i]) for i in mudou])
+        gravar(filmes, vetores)
+    print(f"{len(mudou)} filmes atualizados")
 
 
 # ---------- 4. Vetores ----------
@@ -397,7 +427,10 @@ def main():
     p.add_argument("--brasileiros", type=int, help="máximo de brasileiros garantidos (padrão: um oitavo do total)")
     p.add_argument("--so-meus", action="store_true", help="usa só os filmes de meus_filmes.json, sem consultar a Wikipédia")
     p.add_argument("--so-notas", action="store_true", help="só atualiza as notas da crítica dos filmes que já estão em filmes.js")
+    p.add_argument("--so-descricoes", action="store_true", help="só aplica as mudanças de climas.json e meus_filmes.json")
     a = p.parse_args()
+    if a.so_descricoes:
+        return atualizar_descricoes()
     if a.so_notas:
         js = (PASTA / "filmes.js").read_text(encoding="utf8")
         gravar_notas(json.loads(js[js.index("["):js.rindex("]") + 1]))

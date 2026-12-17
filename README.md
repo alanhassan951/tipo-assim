@@ -28,7 +28,7 @@ No plano gratuito do GitHub, o Pages exige repositório público. A pasta `cache
 ## Suas próprias sinopses
 As frases de clima ("triste e de chorar", "leve para a família") ficam em `climas.json`, pelo código do IMDb. Elas melhoram buscas por clima.
 
-As sinopses ficam em `meus_filmes.json` e têm prioridade sobre as da Wikipédia. Depois de mudar, rode o script de novo.
+As sinopses ficam em `meus_filmes.json` e têm prioridade sobre as da Wikipédia. Depois de mudar, rode **Actions > Atualizar descrições > Run workflow** ou `python gerar_catalogo.py --so-descricoes`. Leva poucos minutos e recalcula só os filmes alterados.
 Não edite `filmes.js` à mão: os vetores deixam de combinar e o navegador recalcula tudo, o que é lento.
 
 ## Notas da crítica
