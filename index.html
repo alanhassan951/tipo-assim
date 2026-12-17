@@ -115,6 +115,7 @@ const BIBLIOTECA = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2
 const MODELO = 'onnx-community/embeddinggemma-300m-ONNX';
 const ARQUIVO_VETORES = 'vetores.js?v=709367081'; // baixado só na primeira busca
 const QUANTOS = 11; // resultados por busca
+const PESO_CLIMA = .04; // vantagem de quem tem descrição de clima; sem ela, buscas como “algo leve” se perdem em 10 mil filmes
 const PAGINA = 40;  // filmes por vez no catálogo
 const EXEMPLOS = [
   'algo leve para ver com a família',
@@ -225,8 +226,8 @@ async function preparar() {
 const pronto = () => preparo ??= preparar().catch(e => { preparo = null; throw e; });
 
 // ---------- Busca ----------
-const ordenar = v => FILMES
-  .map((f, i) => ({ f, i, nota: vetores[i].reduce((s, x, k) => s + x * v[k], 0) }))
+const ordenar = (v, peso = 0) => FILMES
+  .map((f, i) => ({ f, i, nota: vetores[i].reduce((s, x, k) => s + x * v[k], 0) + (f.clima || f.propria ? peso : 0) }))
   .sort((a, b) => b.nota - a.nota);
 
 async function buscar() {
@@ -239,7 +240,7 @@ async function buscar() {
     dizer('Buscando…');
     const v = await vetor('task: search result | query: ' + frase);
     if (meu !== pedido) return;
-    vista = { tipo: 'busca', frase, ordem: ordenar(v) };
+    vista = { tipo: 'busca', frase, ordem: ordenar(v, PESO_CLIMA) };
     desenhar(); revelar();
     dizer('Pronto. Mude a frase e busque de novo quando quiser.');
   } catch (e) {
